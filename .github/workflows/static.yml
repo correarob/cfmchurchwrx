@@ -1,5 +1,6 @@
-# Puts the CFM ChurchWrx website online. The site's files are in the newest .zip at the top of this repository.
-name: Publish the website
+# Puts the website online. It unpacks the newest site zip at the top of this repository
+# and joins the pieces of the Windows installer.
+name: Put the website online
 
 on:
   push:
@@ -22,22 +23,24 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Unpack the newest website files
+      - name: Unpack the newest site zip
         run: |
           mkdir _site
           newest=$(git log -1 --diff-filter=A --name-only --format= -- ':(glob)*.zip' | head -n 1)
           unzip -q "$newest" -d _site
           test -f _site/index.html
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Join the Windows installer
+        run: |
+          mkdir -p _site/downloads
+          out=_site/downloads/CFM-ChurchWrx-Setup-1.4.0.exe
+          for n in 01 02 03 04 05 06 07 08 09; do cat installer-1.4.0/*.p$n; done > "$out"
+          echo "96b5bfe6f73bdcd045a5ed9940008067c6bd99bc37896f9512055fa6a5163e97  $out" | sha256sum -c -
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v5
