@@ -1,0 +1,99 @@
+# Builds the Windows program and its Microsoft Store package, scans both, and tests them with made-up records.
+name: Build and check the Windows program
+on:
+  workflow_dispatch:
+  push:
+    paths: ["windows-build/**"]
+permissions:
+  contents: write
+concurrency:
+  group: build-windows
+env:
+  VER: "1.5.0"
+  EL: "33.4.11"
+  ELSUM: f64c8a5a81d9b420b636fdba13e180f49d69f2198e1d86a8b01f858b17a9483c
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Build the installer
+        run: |
+          mkdir ~/b; n=$(git log -1 --diff-filter=A --name-only --format= -- 'windows-build/*.zip' | head -n 1); unzip -q "$n" -d ~/b; cd ~/b
+          sudo apt-get update -qq; sudo apt-get install -y -qq nsis clamav 7zip >/dev/null 2>&1; npm i --silent --no-fund --no-audit resedit@2.0.3
+          curl -sSfL -o e.zip "https://github.com/electron/electron/releases/download/v$EL/electron-v$EL-win32-x64.zip"; echo "$ELSUM  e.zip" | sha256sum -c
+          U=dist/win-unpacked; mkdir -p $U; 7z x -y -o$U e.zip >/dev/null; mv $U/electron.exe "$U/CFM ChurchWrx.exe"; mv $U/LICENSE $U/LICENSE.electron.txt; rm -f $U/resources/default_app.asar $U/version
+          cp -r app.asar app.asar.unpacked $U/resources/; node brand.js "$U/CFM ChurchWrx.exe" $VER
+          makensis -V2 installer.nsi
+          makensis -V2 -DCOMP="/SOLID zlib" -DOUT=dist/variant-zlib-solid.exe installer.nsi; makensis -V2 -DCOMP=zlib -DOUT=dist/variant-zlib.exe installer.nsi; makensis -V2 -DCOMP=lzma -DOUT=dist/variant-lzma.exe installer.nsi
+          ls -la dist; sha256sum dist/*.exe
+      - name: Scan with ClamAV, part by part
+        continue-on-error: true
+        run: |
+          cd ~/b; sudo systemctl stop clamav-freshclam || true; sudo freshclam --quiet || true
+          curl -sSfLo old.exe https://cfmchurchwrx.com/downloads/CFM-ChurchWrx-Setup-1.4.0.exe; 7z x -y -oold old.exe >/dev/null
+          mkdir el33; curl -sSfLo e0.zip https://github.com/electron/electron/releases/download/v33.2.1/electron-v33.2.1-win32-x64.zip; 7z x -y -oel33 e0.zip >/dev/null
+          S="clamscan -i --no-summary --max-filesize=900M --max-scansize=2000M"
+          for x in old el33 dist/win-unpacked dist/*.exe; do echo "== $x"; $S -r "$x" && echo "nothing found"; done
+          echo "== installer stub alone"; printf 'OutFile /tmp/stub.exe\nSection\nSectionEnd\n' > s.nsi; makensis -V1 s.nsi; $S /tmp/stub.exe && echo "nothing found"
+      - name: Keep what the next part needs
+        run: cd ~/b; rm -rf old el33 node_modules package*.json e.zip e0.zip s.nsi dist/variant-*
+      - uses: actions/upload-artifact@v4
+        with: { name: build, path: "~/b", include-hidden-files: false }
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: build, path: 'C:\b' }
+      - name: Make the Store package
+        shell: pwsh
+        working-directory: C:\b
+        run: |
+          md C:\t,C:\t\pics | Out-Null; $K=(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\makeappx.exe' | Sort-Object FullName | Select-Object -Last 1).DirectoryName; $K
+          Copy-Item "dist\CFM ChurchWrx Setup $env:VER.exe" C:\t\new.exe; Copy-Item old.exe C:\t\old.exe; Copy-Item dist\win-unpacked C:\t\un -Recurse
+          Copy-Item assets C:\t\un\assets -Recurse
+          $c=New-SelfSignedCertificate -Type Custom -Subject 'CN=CFM ChurchWrx Test' -KeyUsage DigitalSignature -FriendlyName t -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
+          Export-Certificate $c -FilePath C:\t\c.cer | Out-Null; Import-Certificate C:\t\c.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null; Import-Certificate C:\t\c.cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          foreach($v in @('1.5.0','a'),@('1.5.1','b')){
+            (Get-Content AppxManifest.xml -Raw).Replace('@IDENTITY@','Test.CFMChurchWrx').Replace('@PUBLISHER@','CN=CFM ChurchWrx Test').Replace('@PUBNAME@','Robert Correa').Replace('@VERSION@',$v[0]) | Set-Content C:\t\un\AppxManifest.xml
+            Remove-Item C:\t\un\resources.pri -EA SilentlyContinue
+            & $K\makepri.exe createconfig /cf C:\t\pri.xml /dq en-US /o | Out-Null; [xml]$q=Get-Content C:\t\pri.xml; $q.resources.packaging | % { [void]$_.ParentNode.RemoveChild($_) }; $q.Save('C:\t\pri.xml')
+            & $K\makepri.exe new /pr C:\t\un /cf C:\t\pri.xml /mn C:\t\un\AppxManifest.xml /of C:\t\un\resources.pri /o | Select-Object -Last 3
+            & $K\makeappx.exe pack /o /d C:\t\un /p "C:\t\$($v[1]).msix" | Select-Object -Last 2
+            Copy-Item "C:\t\$($v[1]).msix" "C:\t\unsigned-$($v[1]).msix"; & $K\signtool.exe sign /fd SHA256 /sha1 $c.Thumbprint "C:\t\$($v[1]).msix" | Select-Object -Last 2 }
+          Get-ChildItem C:\t\*.msix | % { "$($_.Name) $($_.Length)" }
+      - name: Scan with Microsoft Defender (nothing is sent)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Start-Service WinDefend -EA SilentlyContinue; Set-MpPreference -MAPSReporting 0 -SubmitSamplesConsent 2 -EA SilentlyContinue
+          $m=(Get-ChildItem 'C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe','C:\Program Files\Windows Defender\MpCmdRun.exe' -EA SilentlyContinue | Select-Object -Last 1).FullName
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/?LinkID=121721&arch=x64' -OutFile C:\t\mpam.exe; Start-Process C:\t\mpam.exe -Wait; Start-Sleep 5
+          Get-MpComputerStatus | Format-List AntivirusSignatureVersion,AntivirusSignatureLastUpdated
+          foreach($f in 'C:\t\old.exe','C:\t\new.exe','C:\t\a.msix','C:\t\un'){ & $m -Scan -ScanType 3 -File $f -DisableRemediation | Select-Object -Last 1; "$f exit $LASTEXITCODE" }
+          exit 0
+      - name: Test with made-up records
+        shell: powershell
+        working-directory: C:\b
+        run: |
+          npm i --silent --no-fund --no-audit playwright-core@1.49.1
+          .\store-test.ps1 *>&1 | Tee-Object C:\t\pics\report.txt
+          exit 0
+      - name: Microsoft's own Store check
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          $w='C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe'; Test-Path $w; & $w reset | Out-Null
+          $p=Start-Process $w "test -appxpackagepath C:\t\a.msix -reportoutputpath C:\t\wack.xml" -PassThru -NoNewWindow; $p.WaitForExit(800000) | Out-Null
+          if(Test-Path C:\t\wack.xml){ [xml]$x=Get-Content C:\t\wack.xml; "OVERALL $($x.REPORT.OVERALL_RESULT)"; $x.SelectNodes('//TEST') | % { "$($_.RESULT.InnerText) | optional $($_.OPTIONAL) | $($_.NAME) | $(($_.MESSAGES.MESSAGE.TEXT | Select-Object -First 3) -join ' / ')" } | Tee-Object C:\t\pics\store-check.txt }
+          exit 0
+      - name: Save the pictures on a side branch
+        if: always()
+        shell: bash
+        env: { T: "${{ github.token }}" }
+        run: |
+          cd /c/t/pics; git init -q -b windows-check; git config user.name "Website check"; git config user.email "actions@users.noreply.github.com"
+          git add .; git commit -qm "Results from the Windows check"; git push -qf "https://x-access-token:$T@github.com/${{ github.repository }}.git" windows-check
