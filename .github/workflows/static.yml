@@ -1,5 +1,5 @@
 # Puts the website online. It unpacks the newest site zip at the top of this repository
-# and joins the pieces of the Windows installer.
+# and adds the Windows installer that the page links to, after checking it is the tested file.
 name: Put the website online
 
 on:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # needed to read the tested installer from its draft release
   pages: write
   id-token: write
 
@@ -26,18 +26,31 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Unpack the newest site zip
         run: |
           mkdir _site
           newest=$(git log -1 --diff-filter=A --name-only --format= -- ':(glob)*.zip' | head -n 1)
           unzip -q "$newest" -d _site
           test -f _site/index.html
-      - name: Join the Windows installer
+      - name: Add the Windows installer the page links to
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p _site/downloads
-          out=_site/downloads/CFM-ChurchWrx-Setup-1.4.0.exe
-          for n in 01 02 03 04 05 06 07 08 09; do cat installer-1.4.0/*.p$n; done > "$out"
-          echo "96b5bfe6f73bdcd045a5ed9940008067c6bd99bc37896f9512055fa6a5163e97  $out" | sha256sum -c -
+          f=$(grep -o 'CFM-ChurchWrx-Setup-[0-9.]*[0-9]\.exe' _site/index.html | sort -u)
+          out="_site/downloads/$f"
+          case "$f" in
+            CFM-ChurchWrx-Setup-1.5.0.exe)
+              gh release download v1.5.0 --pattern "$f" --output "$out"
+              sum=1158e3765c2db62f698b14a84eba06f1ee881566024d6083c335a26e4e9f7c4d ;;
+            CFM-ChurchWrx-Setup-1.4.0.exe)
+              for n in 01 02 03 04 05 06 07 08 09; do cat installer-1.4.0/*.p$n; done > "$out"
+              sum=96b5bfe6f73bdcd045a5ed9940008067c6bd99bc37896f9512055fa6a5163e97 ;;
+            *) echo "no tested installer for: $f"; exit 1 ;;
+          esac
+          echo "$sum  $out" | sha256sum -c -
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
