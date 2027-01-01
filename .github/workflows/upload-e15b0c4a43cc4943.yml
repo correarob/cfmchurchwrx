@@ -1,0 +1,57 @@
+# Builds the Windows program and its Microsoft Store package, scans both, and tests them with made-up records.
+# The steps themselves are in the newest zip in windows-build.
+name: Build and check the Windows program
+on:
+  push:
+    paths: ["windows-build/**"]
+permissions:
+  contents: write
+concurrency:
+  group: build-windows
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Unpack
+        run: mkdir ~/b; n=$(git log -1 --diff-filter=A --name-only --format= -- 'windows-build/*.zip' | head -n 1); unzip -q "$n" -d ~/b; cat ~/b/env.txt >> "$GITHUB_ENV"
+      - name: Build the installer
+        run: cd ~/b; bash 1-build.sh
+      - name: Scan with ClamAV, part by part
+        continue-on-error: true
+        run: cd ~/b; bash 2-clam.sh
+      - run: cd ~/b; rm -rf old el node_modules package*.json e.zip s.nsi
+      - uses: actions/upload-artifact@v4
+        with: { name: build, path: "~/b" }
+  windows:
+    needs: build
+    runs-on: windows-latest
+    defaults: { run: { shell: pwsh, working-directory: 'C:\b' } }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: build, path: 'C:\b' }
+      - run: Get-Content env.txt | Add-Content $env:GITHUB_ENV
+      - name: Make the Store package
+        run: .\3-package.ps1
+      - name: Scan with Microsoft Defender (nothing is sent)
+        continue-on-error: true
+        run: .\4-defender.ps1
+      - name: Test with made-up records
+        shell: powershell
+        run: .\5-test.ps1
+      - name: Microsoft's own Store check
+        continue-on-error: true
+        timeout-minutes: 15
+        run: .\6-store-check.ps1
+      - name: Keep the tested files in a draft that only the owner sees
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: .\7-keep.ps1
+      - name: Save the results on a side branch
+        if: always()
+        shell: bash
+        working-directory: 'C:\t\pics'
+        env: { T: "${{ github.token }}" }
+        run: |
+          date > when.txt; git init -q -b windows-results; git config user.name "Website check"; git config user.email "actions@users.noreply.github.com"
+          git add .; git commit -qm "Results from the Windows check"; git push -qf "https://x-access-token:$T@github.com/${{ github.repository }}.git" windows-results
