@@ -57,3 +57,10 @@ jobs:
           path: _site
       - id: deployment
         uses: actions/deploy-pages@v5
+      - name: Download it from the live site and compare it with the tested file
+        run: |
+          f=$(basename _site/downloads/*.exe)
+          curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors -o /tmp/live.exe -w '%{url_effective} %{http_code} %{size_download} bytes\n' "https://cfmchurchwrx.com/downloads/$f"
+          sha256sum /tmp/live.exe
+          cmp /tmp/live.exe "_site/downloads/$f" && echo "the live download is the tested file"
+          curl -fsSL https://cfmchurchwrx.com/ | grep -o 'downloads/CFM-ChurchWrx-Setup-[0-9.]*exe'
