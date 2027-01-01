@@ -1,0 +1,15 @@
+
+AntivirusSignatureVersion     : 1.469.65.0
+AntivirusSignatureLastUpdated : 12/31/2026 10:17:38 PM
+
+
+Scanning C:\t\old.exe found no threats.
+C:\t\old.exe exit 0
+Scanning C:\t\new.exe found no threats.
+C:\t\new.exe exit 0
+Scanning C:\t\a.msix found no threats.
+C:\t\a.msix exit 0
+Scanning C:\t\CFM-ChurchWrx-1.5.0-Store.msix found no threats.
+C:\t\CFM-ChurchWrx-1.5.0-Store.msix exit 0
+Scanning C:\t\un found no threats.
+C:\t\un exit 0

@@ -1,0 +1,9 @@
+old.exe: OK
+== el
+nothing found
+== dist/win-unpacked
+nothing found
+== dist/CFM ChurchWrx Setup 1.5.0.exe
+nothing found
+== installer stub alone
+nothing found

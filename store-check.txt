@@ -1,0 +1,24 @@
+PASS | optional TRUE | Install signed driver and executable files | 
+PASS | optional TRUE | User account control run level | 
+PASS | optional TRUE | Application count | 
+PASS | optional FALSE | App manifest | 
+PASS | optional TRUE | File association verbs | 
+PASS | optional TRUE | Registry checks | 
+PASS | optional FALSE | Enterprise Features | 
+PASS | optional FALSE | Resource Packages | 
+PASS | optional FALSE | Banned file analyzer | 
+PASS | optional FALSE | Private code signing | 
+PASS | optional TRUE | App resources | 
+PASS | optional FALSE | Branding | 
+PASS | optional TRUE | Debug configuration | 
+PASS | optional FALSE | Special use capabilities | 
+PASS | optional FALSE | ExclusiveTo attribute | 
+PASS | optional FALSE | Type location | 
+PASS | optional FALSE | Type name case-sensitivity | 
+PASS | optional FALSE | Type name correctness | 
+PASS | optional TRUE | General metadata correctness | 
+PASS | optional FALSE | Properties | 
+PASS | optional TRUE | Archive files usage | 
+FAIL | optional TRUE | Blocked executables | File CFM ChurchWrx.exe contains a reference to a "Launch Process" related API kernel32.dll!CreateProcessW / File CFM ChurchWrx.exe contains a blocked executable reference to "csI". / File CFM ChurchWrx.exe contains a blocked executable reference to "cDb".
+PASS | optional TRUE | Platform appropriate files | 
+PASS | optional FALSE | DPIAwarenessValidation | 

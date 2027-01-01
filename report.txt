@@ -1,0 +1,86 @@
+﻿=== A. installer 1.4.0, then the new installer over it
+SCREEN Welcome to CFM ChurchWrx | new setup
+GIVERS Sample Giver One
+PASS old version makes records
+PASS installer refuses while the program is open
+PASS installer updates
+SCREEN CFM ChurchWrx | sign-in
+GIVERS Sample Giver One,Sample Giver Two
+PASS records kept after updating
+=== B. Store version beside the installed one
+PASS store version installs
+SCREEN CFM ChurchWrx | sign-in
+GIVERS Sample Giver One,Sample Giver Three,Sample Giver Two
+runs as: RobertCorrea.465173B332DE_1.5.0.0_x64__hqrx47vmq7mwp
+PASS runs as the Store app
+PASS Store version opens the same records
+SCREEN CFM ChurchWrx | sign-in
+GIVERS Sample Giver One,Sample Giver Three,Sample Giver Two
+PASS installed version sees them too
+windows open when both are started: 1
+PASS only one copy opens at a time
+=== C. update the Store version, then remove it
+PASS Store update
+SCREEN CFM ChurchWrx | sign-in
+GIVERS Sample Giver One,Sample Giver Three,Sample Giver Two
+PASS records kept after a Store update
+PASS removing it leaves the records alone
+PASS removing the installed version leaves the records alone
+SCREEN CFM ChurchWrx | sign-in
+GIVERS Sample Giver One,Sample Giver Three,Sample Giver Two
+PASS put back later, it opens the same records
+=== D. Store version alone on a new computer
+SCREEN Welcome to CFM ChurchWrx | new setup
+GIVERS Only Store Giver
+PASS new church starts
+settings kept in:
+C:\Users\runneradmin\AppData\Local\Packages\RobertCorrea.465173B332DE_hqrx47vmq7mwp\LocalCache\Roaming\CFM ChurchWrx\settings.json
+PASS records are in Documents
+SCREEN CFM ChurchWrx | sign-in
+GIVERS Only Store Giver
+PASS moved records found after removing and reinstalling
+=== E. starting a new file, on Windows, with the real program
+PASS no earlier file offered at first 
+PASS wrong password refused 
+PASS records refused without sign-in 
+PASS button waits for the tick 
+PASS old file set aside 
+PASS old file and its backups are there 
+PASS new file is empty 
+PASS cannot start new while signed in 
+PASS cannot open earlier while signed in 
+PASS restoring old records signs out 
+PASS old records stay closed after that 
+PASS second file opens with its own sign-in 
+PASS second file kept its giver 
+PASS restoring your own backup keeps you signed in 
+PASS button waits for the tick 
+PASS started a new file twice 
+PASS both earlier files listed 
+PASS newer password does not open it 
+PASS old password opens it 
+PASS old givers are all there 
+PASS its backups came back 
+PASS third file was set aside 
+PASS old recovery code still works 
+PASS the other copy is kept 
+PASS moving records keeps you signed in 
+PASS moved records found with no settings 
+PASS earlier files still reachable after a move 
+ALL PASSED
+PASS new file tests
+=== F. the real Store package, with Robert's identity lines
+RobertCorrea.465173B332DE_1.5.0.0_x64__hqrx47vmq7mwp | CN=6326FE83-795C-45EC-8D99-DE12690E9DB8
+PASS family name is the one on his Product identity page
+shown as: CFM ChurchWrx by Robert Correa
+PASS name and publisher
+SCREEN Welcome to CFM ChurchWrx | new setup
+GIVERS Real Package Giver
+PASS it opens and makes records
+runs as: RobertCorrea.465173B332DE_1.5.0.0_x64__hqrx47vmq7mwp
+PASS records are in Documents
+SCREEN CFM ChurchWrx | sign-in
+GIVERS Real Package Giver
+PASS records still there after removing and reinstalling
+
+ALL PASSED
