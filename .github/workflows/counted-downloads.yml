@@ -1,0 +1,54 @@
+# Makes the copies that the download page gives out. GitHub counts how often each one is downloaded.
+# It runs once for each version. Running it again changes nothing, so the count is never lost.
+name: Make the counted downloads
+
+on:
+  push:
+    branches: ["main"]
+    paths: [".github/workflows/counted-downloads.yml"]
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: website-1.5.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Make, test and reset
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "already there, nothing changed" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          mkdir f t
+          gh release download v1.5.0 --pattern CFM-ChurchWrx-Setup-1.5.0.exe --dir f
+          newest=$(git log -1 --diff-filter=A --name-only --format= -- ':(glob)*.zip' | head -n 1)
+          unzip -q -j "$newest" downloads/CFM-ChurchWrx.html downloads/sheets/Index.html downloads/sheets/Code.gs -d f
+          cat > sums <<'S'
+          1158e3765c2db62f698b14a84eba06f1ee881566024d6083c335a26e4e9f7c4d  CFM-ChurchWrx-Setup-1.5.0.exe
+          7234a7327cf74c81bd8dcd22c827e591c58705db8130d345942d7c15be007cd3  CFM-ChurchWrx.html
+          7e6950f15a4b0761dfeb69549f3148b1d24dea7130d3316eaeead634cfe8223a  Index.html
+          63e9010c9a59942ad5114fdb33aeb434c4e09f523854860bba2095566a93f7aa  Code.gs
+          S
+          (cd f && sha256sum -c ../sums)
+          note="These are the files that the download page at cfmchurchwrx.com gives out. Please get them there, where you can also sign up to hear about new versions."
+          make(){ gh release create "$TAG" f/* --target "$GITHUB_SHA" --title "CFM ChurchWrx 1.5.0" --notes "$note"; }
+          show(){ echo "$1"; gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[]|"- \(.name) | count \(.download_count) | \(.digest)"'; }
+          u="https://github.com/$GH_REPO/releases/download/$TAG"
+          {
+            make >/dev/null; show "new"
+            for n in $(ls f); do echo "- link check $n $(curl -sIL -o /dev/null -w '%{http_code}' "$u/$n")"; done; sleep 60; show "after link checks only"
+            for n in $(ls f); do curl -sfL -D h -o "t/$n" "$u/$n"; grep -i '^content-disposition' h | tail -n 1 || true; done
+            (cd t && sha256sum -c ../sums); sleep 60; show "after one real download of each"
+            # my own test downloads are taken out of the count by making the copies again
+            gh release delete "$TAG" --yes --cleanup-tag; sleep 5; make >/dev/null; show "start of the real count"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
